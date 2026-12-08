@@ -1,0 +1,26 @@
+{{- if and .Values.backup.persistence.enabled (not .Values.backup.persistence.existingClaim) }}
+{{- $annotations := merge (deepCopy (.Values.backup.persistence.annotations | default dict)) (.Values.commonAnnotations | default dict) }}
+{{- if .Values.backup.persistence.keepOnDelete }}
+{{- $_ := set $annotations "helm.sh/resource-policy" "keep" }}
+{{- end }}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "grafana-backup-tool.fullname" . }}
+  namespace: {{ include "grafana-backup-tool.namespace" . }}
+  labels:
+    {{- include "grafana-backup-tool.labels" . | nindent 4 }}
+  {{- with $annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  accessModes:
+    {{- toYaml .Values.backup.persistence.accessModes | nindent 4 }}
+  {{- with .Values.backup.persistence.storageClass }}
+  storageClassName: {{ . | quote }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ .Values.backup.persistence.size }}
+{{- end }}

@@ -21,3 +21,5 @@
 .idea/
 *.tmproj
 .vscode/
+# Packaged charts must not be bundled into the chart itself
+*.tgz

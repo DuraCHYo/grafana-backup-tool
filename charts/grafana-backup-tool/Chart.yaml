@@ -1,8 +1,8 @@
 apiVersion: v2
 name: grafana-backup-tool
-description: A Helm chart for Grafana backup tool using grafana-backup-tool
-version: 2.0.0
-appVersion: 'v2.0.0'
+description: A Helm chart for scheduled Grafana backups using grafana-backup-tool
+version: 2.1.0
+appVersion: "v2.0.0"
 type: application
 
 dependencies: []
@@ -10,8 +10,14 @@ dependencies: []
 keywords:
   - grafana
   - backup
+  - restore
   - s3
   - cronjob
+  - minio
+
+home: https://github.com/durachyo/grafana-backup-tool
+sources:
+  - https://github.com/durachyo/grafana-backup-tool
 
 maintainers:
   - name: Danila Epishev

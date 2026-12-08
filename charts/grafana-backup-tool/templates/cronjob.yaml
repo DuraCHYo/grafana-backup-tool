@@ -1,30 +1,61 @@
+{{- if .Values.cronjob.enabled }}
+{{- $args := .Values.cronjob.args }}
+{{- if not $args }}
+{{- $args = list "save" }}
+{{- $components := .Values.backup.components }}
+{{- if kindIs "string" $components }}
+{{- $components = splitList "," $components }}
+{{- end }}
+{{- with $components }}
+{{- $args = concat $args (list "--components" (join "," .)) }}
+{{- end }}
+{{- end }}
+{{- $labels := merge (deepCopy (.Values.cronjob.labels | default dict)) (fromYaml (include "grafana-backup-tool.labels" .)) }}
+{{- $annotations := merge (deepCopy (.Values.cronjob.annotations | default dict)) (.Values.commonAnnotations | default dict) }}
 apiVersion: batch/v1
 kind: CronJob
 metadata:
-  name: grafana-backup-tool
-  namespace: {{ .Values.namespace.name }}
+  name: {{ include "grafana-backup-tool.fullname" . }}
+  namespace: {{ include "grafana-backup-tool.namespace" . }}
   labels:
-    app: grafana-backup-tool
-    {{- include "grafana-backup-tool.labels" . | nindent 4 }}
+    {{- toYaml $labels | nindent 4 }}
+  {{- with $annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
 spec:
-  schedule: {{ .Values.cronjob.schedule | quote }}
+  schedule: {{ required "cronjob.schedule is required" .Values.cronjob.schedule | quote }}
+  {{- with .Values.cronjob.timeZone }}
+  timeZone: {{ . | quote }}
+  {{- end }}
+  suspend: {{ .Values.cronjob.suspend }}
+  concurrencyPolicy: {{ .Values.cronjob.concurrencyPolicy }}
+  {{- with .Values.cronjob.startingDeadlineSeconds }}
+  startingDeadlineSeconds: {{ . }}
+  {{- end }}
+  successfulJobsHistoryLimit: {{ .Values.cronjob.successfulJobsHistoryLimit }}
+  failedJobsHistoryLimit: {{ .Values.cronjob.failedJobsHistoryLimit }}
   jobTemplate:
     metadata:
       labels:
-        app: grafana-backup-tool
-        {{- include "grafana-backup-tool.labels" . | nindent 8 }}
+        {{- include "grafana-backup-tool.selectorLabels" . | nindent 8 }}
+      {{- with .Values.cronjob.jobAnnotations }}
+      annotations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
     spec:
+      backoffLimit: {{ .Values.cronjob.backoffLimit }}
+      {{- with .Values.cronjob.activeDeadlineSeconds }}
+      activeDeadlineSeconds: {{ . }}
+      {{- end }}
+      {{- with .Values.cronjob.ttlSecondsAfterFinished }}
+      ttlSecondsAfterFinished: {{ . }}
+      {{- end }}
       template:
-        spec:
-          restartPolicy: {{ .Values.cronjob.restartPolicy }}
-          containers:
-            - name: grafana-backup-tool
-              {{- $image := .Values.cronjob.image -}}
-              image: "{{ $image.repository | default "ghcr.io/durachyo/grafana-backup-tool" }}:{{ $image.tag | default "v2.0.0" }}"
-              command: ['save']
-              imagePullPolicy: "IfNotPresent"
-              envFrom:
-                - configMapRef:
-                    name: grafana-backup-tool
-                - secretRef:
-                    name: {{ if .Values.secret.useExisting }}{{ .Values.secret.existingSecret }}{{ else }}grafana-backup-tool{{ end }}
+        {{- include "grafana-backup-tool.podTemplate" (dict
+          "root" .
+          "args" $args
+          "podLabels" .Values.cronjob.podLabels
+          "podAnnotations" .Values.cronjob.podAnnotations
+        ) | nindent 8 }}
+{{- end }}

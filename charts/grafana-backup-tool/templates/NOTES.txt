@@ -1,0 +1,38 @@
+grafana-backup-tool has been deployed.
+
+Release:   {{ .Release.Name }}
+Namespace: {{ include "grafana-backup-tool.namespace" . }}
+CronJob:   {{ include "grafana-backup-tool.fullname" . }}
+Schedule:  {{ .Values.cronjob.schedule }}{{ with .Values.cronjob.timeZone }} ({{ . }}){{ end }}
+{{- if not .Values.cronjob.enabled }}
+NOTE: the CronJob is disabled (cronjob.enabled=false).
+{{- end }}
+
+Backup behaviour:
+  Grafana:  {{ .Values.grafana.url }}
+  Storage:  {{ if .Values.backup.s3.bucket }}S3 bucket "{{ .Values.backup.s3.bucket }}" at {{ .Values.backup.s3.endpoint | default "AWS" }}{{ else if .Values.backup.persistence.enabled }}local PVC mounted at {{ .Values.backup.persistence.mountPath }}{{ else }}ephemeral container filesystem (no S3 bucket and no persistence configured!){{ end }}
+  Archive:  {{ include "grafana-backup-tool.backupDir" . | trim }}/<timestamp>.tgz
+{{- if and (not .Values.backup.s3.bucket) (not .Values.backup.persistence.enabled) }}
+
+WARNING: backups are written to the container filesystem and will be lost when
+the pod finishes. Configure backup.s3.bucket or backup.persistence.enabled.
+{{- end }}
+
+Useful commands:
+
+  # Trigger a backup right now
+  kubectl create job --namespace {{ include "grafana-backup-tool.namespace" . }} \
+    --from=cronjob/{{ include "grafana-backup-tool.fullname" . }} \
+    {{ include "grafana-backup-tool.fullname" . }}-manual
+
+  # Follow the manual job logs
+  kubectl logs --namespace {{ include "grafana-backup-tool.namespace" . }} \
+    -l job-name={{ include "grafana-backup-tool.fullname" . }}-manual -f
+
+  # Inspect the schedule
+  kubectl get cronjob --namespace {{ include "grafana-backup-tool.namespace" . }} \
+    {{ include "grafana-backup-tool.fullname" . }} -o yaml
+{{- if .Values.restore.enabled }}
+
+A one-off restore Job has been created for archive "{{ .Values.restore.archive }}".
+{{- end }}

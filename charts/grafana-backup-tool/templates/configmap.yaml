@@ -1,12 +1,36 @@
 apiVersion: v1
 kind: ConfigMap
 metadata:
-  name: grafana-backup-tool
-  namespace: {{ .Values.namespace.name }}
+  name: {{ include "grafana-backup-tool.fullname" . }}
+  namespace: {{ include "grafana-backup-tool.namespace" . }}
+  labels:
+    {{- include "grafana-backup-tool.labels" . | nindent 4 }}
+  {{- with .Values.commonAnnotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
 data:
-  GRAFANA_URL: {{ .Values.grafana.url | quote }}
-  GRAFANA_ADMIN_ACCOUNT: {{ .Values.grafana.admin.account | quote }}
-  AWS_ENDPOINT_URL: {{ .Values.backup.s3.endpoint | quote }}
-  AWS_S3_BUCKET_NAME: {{ .Values.backup.s3.bucket | quote }}
-  AWS_S3_BUCKET_KEY: {{ .Values.backup.s3.key | quote }}
-  AWS_DEFAULT_REGION: {{ .Values.backup.s3.region | quote }}
+  {{- $data := dict }}
+  {{- $_ := set $data "GRAFANA_URL" .Values.grafana.url }}
+  {{- $_ := set $data "VERIFY_SSL" (toString .Values.grafana.verifySSL) }}
+  {{- $_ := set $data "BACKUP_DIR" (include "grafana-backup-tool.backupDir" . | trim) }}
+  {{- $_ := set $data "BACKUP_FILE_FORMAT" .Values.backup.fileFormat }}
+  {{- $_ := set $data "PRETTY_PRINT" (toString .Values.backup.prettyPrint) }}
+  {{- $_ := set $data "LOG_LEVEL" .Values.backup.logLevel }}
+  {{- with .Values.grafana.admin.account }}
+  {{- $_ := set $data "GRAFANA_ADMIN_ACCOUNT" . }}
+  {{- end }}
+  {{- with .Values.backup.s3.endpoint }}
+  {{- $_ := set $data "AWS_ENDPOINT_URL" . }}
+  {{- end }}
+  {{- with .Values.backup.s3.bucket }}
+  {{- $_ := set $data "AWS_S3_BUCKET_NAME" . }}
+  {{- end }}
+  {{- with .Values.backup.s3.key }}
+  {{- $_ := set $data "AWS_S3_BUCKET_KEY" . }}
+  {{- end }}
+  {{- with .Values.backup.s3.region }}
+  {{- $_ := set $data "AWS_DEFAULT_REGION" . }}
+  {{- end }}
+  {{- $data = merge (deepCopy (.Values.configMap.extraData | default dict)) $data }}
+  {{- toYaml $data | nindent 2 }}

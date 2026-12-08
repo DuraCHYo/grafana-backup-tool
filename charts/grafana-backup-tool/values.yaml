@@ -1,54 +1,216 @@
-# Default values for grafana-backup-tool
+# Default values for grafana-backup-tool.
+#
+# The chart is release-scoped: every resource name is derived from the Helm
+# release name and, unless overridden, resources are deployed into the Helm
+# release namespace. This makes it safe to install several environments
+# (dev/prod, grafana-a/grafana-b, ...) side by side.
 
-namespace:
-  name: grafana-backup-tool
+nameOverride: ""
+fullnameOverride: ""
+
+image:
+  repository: ghcr.io/durachyo/grafana-backup-tool
+  # Defaults to .Chart.AppVersion when empty.
+  tag: ""
+  # When set, takes precedence over tag (e.g. "sha256:...").
+  digest: ""
+  pullPolicy: IfNotPresent
+
+imagePullSecrets: []
+
+# Namespace handling.
+# Keep `name` empty to deploy into the namespace of the Helm release
+# (`helm install ... --namespace grafana-prod`). This is the recommended
+# multi-environment setup.
+
+serviceAccount:
   create: true
-
-# Grafana configuration
-grafana:
-  url: 'http://grafana.grafana.svc.cluster.local:80'
-  # Token for Grafana API authentication
-  token: ''
-  # Admin account for backup (optional)
-  admin:
-    account: 'backup'
-    password: ''
-
-# Backup storage configuration
-backup:
-  # S3 compatible storage configuration
-  s3:
-    endpoint: 'http://gitlab-minio-svc.gitlab.svc.cluster.local:9000'
-    bucket: 'grafana-backup'
-    key: 'daily'
-    region: 'us-east-1'
-    accessKey: ''
-    secretKey: ''
-
-# CronJob configuration
-cronjob:
-  schedule: '0 4 * * *'
-  restartPolicy: 'Never'
-
-# Secret management
-secret:
-  # Set to true to use existing secret
-  useExisting: false
-  # Name of existing secret (if useExisting is true)
-  existingSecret: ''
-
-  # Set to true when using ArgoCD Vault Plugin
-  isVault: false
-
-  # Annotations for AVP
+  # Defaults to the fullname when empty.
+  name: ""
   annotations: {}
-  # Пример для вашего формата:
-  # annotations:
-  #   avp.kubernetes.io/path: "infrastructure/data/grafana-minio-config"
+  automountServiceAccountToken: true
 
-  # Secret data keys mapping
+# Extra labels / annotations applied to every resource.
+commonLabels: {}
+commonAnnotations: {}
+
+# Grafana connection settings.
+grafana:
+  url: "http://grafana.grafana.svc.cluster.local:80"
+  # Set to true only when Grafana uses a certificate signed by a public CA
+  # or when a custom CA bundle is mounted.
+  verifySSL: false
+
+  # Service account token (recommended). Takes precedence over basic auth.
+  token: ""
+
+  # Basic auth fallback, used only when `token` is empty.
+  admin:
+    account: "backup"
+    password: ""
+
+# Backup behaviour.
+backup:
+  # Components to back up. Empty list = all components.
+  # Example: ["dashboards", "folders", "alert-rules"]
+  components: []
+
+  # Directory for archives inside the container.
+  # Defaults to the persistence mount path when persistence is enabled,
+  # otherwise "_OUTPUT_".
+  dir: ""
+
+  fileFormat: "%Y-%m-%d-%H-%M"
+  prettyPrint: false
+  logLevel: "INFO"
+
+  # S3-compatible object storage (AWS, MinIO/AIStor, Garage, R2, ...).
+  # Set `bucket` to enable upload. Leave credentials empty to use IAM roles
+  # / IRSA / instance profiles.
+  s3:
+    endpoint: "http://gitlab-minio-svc.gitlab.svc.cluster.local:9000"
+    bucket: "grafana-backup"
+    key: "daily"
+    region: "us-east-1"
+    accessKey: ""
+    secretKey: ""
+
+  # Local archive storage. Enable this when S3 is not configured, otherwise
+  # the archive disappears together with the completed CronJob pod.
+  persistence:
+    enabled: false
+    # Use an already existing PVC instead of creating one.
+    existingClaim: ""
+    mountPath: "/backup"
+    accessModes:
+      - ReadWriteOnce
+    size: 10Gi
+    storageClass: ""
+    annotations: {}
+    # Keep the PVC when the release is uninstalled. Useful for real backups,
+    # but a leftover PVC must be removed manually before reinstalling with
+    # the same release name.
+    keepOnDelete: false
+
+# Scheduled backup.
+cronjob:
+  enabled: true
+  schedule: "0 4 * * *"
+  # Requires Kubernetes >= 1.27. Example: "Europe/Berlin".
+  timeZone: ""
+  suspend: false
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 300
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+
+  # Job-level settings.
+  backoffLimit: 2
+  activeDeadlineSeconds: null
+  ttlSecondsAfterFinished: null
+
+  # OnFailure or Never.
+  restartPolicy: Never
+
+  # Optional escape hatch: overrides the generated `save [--components ...]`
+  # arguments completely.
+  args: []
+
+  annotations: {}
+  labels: {}
+  jobAnnotations: {}
+  podAnnotations: {}
+  podLabels: {}
+
+  resources: {}
+  # Example:
+  # resources:
+  #   requests:
+  #     cpu: 100m
+  #     memory: 256Mi
+  #   limits:
+  #     cpu: 500m
+  #     memory: 512Mi
+
+  podSecurityContext: {}
+  securityContext: {}
+  # Example:
+  # securityContext:
+  #   allowPrivilegeEscalation: false
+  #   readOnlyRootFilesystem: true
+  #   capabilities:
+  #     drop: ["ALL"]
+
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+  priorityClassName: ""
+  topologySpreadConstraints: []
+
+# Optional one-off restore Job. Disabled by default.
+# When enabled with `hook: true`, the restore runs as a Helm post-install /
+# post-upgrade hook, so `helm upgrade` re-runs the restore every time.
+restore:
+  enabled: false
+  # Archive name. Downloaded from S3 automatically when missing locally.
+  archive: ""
+  components: []
+  hook: true
+  backoffLimit: 0
+  activeDeadlineSeconds: null
+  ttlSecondsAfterFinished: null
+  annotations: {}
+  labels: {}
+  podAnnotations: {}
+  podLabels: {}
+
+# Secret management.
+#
+# Credentials can be supplied in three ways:
+#   1. Plain values below (chart creates a Secret).
+#   2. `useExisting: true` + `existingSecret` (External Secrets, SOPS, ...).
+#   3. ArgoCD Vault Plugin: keep `useExisting: false`, put AVP placeholders
+#      into the values (e.g. "<infrastructure/data/grafana#token>") and add
+#      `secret.annotations`.
+secret:
+  useExisting: false
+  existingSecret: ""
+  # Defaults to the fullname when empty.
+  name: ""
+
+  annotations: {}
+  # Example for ArgoCD Vault Plugin:
+  # annotations:
+  #   avp.kubernetes.io/path: "infrastructure/data/grafana-backup"
+
+  # Secret data keys (environment variable names).
   secretKeys:
-    grafanaToken: 'GRAFANA_TOKEN'
-    grafanaAdminPassword: 'GRAFANA_ADMIN_PASSWORD'
-    awsAccessKeyId: 'AWS_ACCESS_KEY_ID'
-    awsSecretAccessKey: 'AWS_SECRET_ACCESS_KEY'
+    grafanaToken: "GRAFANA_TOKEN"
+    grafanaAdminPassword: "GRAFANA_ADMIN_PASSWORD"
+    awsAccessKeyId: "AWS_ACCESS_KEY_ID"
+    awsSecretAccessKey: "AWS_SECRET_ACCESS_KEY"
+
+  # Extra key/value pairs added to the generated Secret (stringData).
+  extraData: {}
+
+# Additional ConfigMap entries (non-sensitive environment variables).
+configMap:
+  extraData: {}
+
+# Additional container environment variables / envFrom sources shared by
+# the backup and restore pods.
+extraEnv: []
+# Example:
+# extraEnv:
+#   - name: HTTP_PROXY
+#     value: "http://proxy:3128"
+
+extraEnvFrom: []
+# Example:
+# extraEnvFrom:
+#   - secretRef:
+#       name: my-extra-secret
+
+# Extra volumes / volume mounts shared by the backup and restore pods.
+extraVolumes: []
+extraVolumeMounts: []

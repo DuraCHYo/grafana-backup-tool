@@ -1,5 +1,5 @@
 # Makefile
-.PHONY: build package shell backup restore test logs update_version
+.PHONY: build package shell backup restore test logs update_version helm-lint helm-template helm-package
 
 IMAGE_NAME := grafana-backup-tool
 IMAGE_TAG := v2.0.0
@@ -38,9 +38,20 @@ test:
 logs:
 	docker run --rm -e LOG_LEVEL=DEBUG $(IMAGE_NAME):$(IMAGE_TAG) save
 
+helm-lint:
+	helm lint charts/grafana-backup-tool
+
+helm-template:
+	helm template grafana-backup-tool charts/grafana-backup-tool
+
+helm-package:
+	helm package charts/grafana-backup-tool -d dist
+
 update_version:
 	sed -i '' 's/$(IMAGE_TAG)/$(NEW_VERSION)/g' VERSION
-	sed -i '' 's/$(IMAGE_TAG)/$(NEW_VERSION)/g' charts/grafana-backup-tool/Chart.yaml
-	sed -i '' 's/$(IMAGE_TAG)/$(NEW_VERSION)/g' charts/grafana-backup-tool/templates/cronjob.yaml
+	sed -i '' 's/^version: .*/version: $(NEW_VERSION:v%=%)/' charts/grafana-backup-tool/Chart.yaml
+	sed -i '' 's/^appVersion: .*/appVersion: "$(NEW_VERSION)"/' charts/grafana-backup-tool/Chart.yaml
+	sed -i '' 's/^| Chart version | `.*` |/| Chart version | `$(NEW_VERSION:v%=%)` |/' charts/grafana-backup-tool/README.md
+	sed -i '' 's/^| App version | `.*` |/| App version | `$(NEW_VERSION)` |/' charts/grafana-backup-tool/README.md
 	sed -i '' 's/$(IMAGE_TAG)/$(NEW_VERSION)/g' README.md
 	sed -i '' 's/^version = ".*"/version = "$(NEW_VERSION:v%=%)"/' pyproject.toml

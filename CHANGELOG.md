@@ -4,6 +4,41 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+# [2.1.0] - 2026-12-08
+
+Helm chart release. The application version is unchanged (`v2.0.0`).
+
+### Fixed (Helm chart)
+- Multi-environment installs no longer overwrite each other. Resource names are derived from the
+  Helm release (`<release>-grafana-backup-tool`) and the namespace defaults to `.Release.Namespace`
+  instead of the hardcoded `grafana-backup-tool` namespace.
+- The container was started with `command: ["save"]`, which replaces the image ENTRYPOINT and made
+  Kubernetes look for a binary named `save`. It now runs `command: ["grafana-backup"]` with
+  `args: ["save", ...]`.
+- ArgoCD Vault Plugin support: credentials are rendered through `stringData` instead of manually
+  base64-encoding values, so AVP placeholders work without the `secret.isVault` switch.
+- An empty Secret no longer overrides real values with empty strings; credentials are only written
+  when they are configured.
+
+### Added (Helm chart)
+- Per-release ConfigMap, Secret, ServiceAccount and optional PVC.
+- Optional one-off restore Job (`restore.enabled`), with Helm hook support.
+- Local PVC persistence when S3 is not used (`backup.persistence.*`).
+- ServiceAccount with annotations for IRSA / Workload Identity.
+- Security contexts, resources, node selector, tolerations, affinity, topology spread constraints
+  and priority class.
+- Component selection (`backup.components`) rendered into `--components`.
+- Existing Secret support, extra ConfigMap/Secret entries and extra `env`/`envFrom`/volumes.
+- `checksum/config` and `checksum/secret` pod annotations, useful CronJob history/cleanup and TTL
+  settings, time zone support.
+- Helpful `NOTES.txt`, a full chart README and `make helm-lint` / `make helm-template` /
+  `make helm-package` targets.
+
+### Changed (Helm chart)
+- `cronjob.image.*` moved to the top-level `image.*` (with `digest` support).
+- The stale packaged `grafana-backup-tool-2.0.0.tgz` was removed from the chart directory; build
+  packages with `make helm-package`.
+
 # [v2.0.0] - 2026-10-23
 
 This release is a complete rewrite. The legacy v1 engine has been removed; backup and restore now

@@ -1,0 +1,43 @@
+{{- if .Values.restore.enabled }}
+{{- $archive := required "restore.archive is required when restore.enabled=true" .Values.restore.archive }}
+{{- $args := list "restore" $archive }}
+{{- $components := .Values.restore.components }}
+{{- if kindIs "string" $components }}
+{{- $components = splitList "," $components }}
+{{- end }}
+{{- with $components }}
+{{- $args = concat $args (list "--components" (join "," .)) }}
+{{- end }}
+{{- $labels := merge (deepCopy (.Values.restore.labels | default dict)) (fromYaml (include "grafana-backup-tool.labels" .)) }}
+{{- $annotations := merge (deepCopy (.Values.restore.annotations | default dict)) (.Values.commonAnnotations | default dict) }}
+{{- if .Values.restore.hook }}
+{{- $_ := set $annotations "helm.sh/hook" "post-install,post-upgrade" }}
+{{- $_ := set $annotations "helm.sh/hook-delete-policy" "before-hook-creation" }}
+{{- end }}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ include "grafana-backup-tool.fullname" . }}-restore
+  namespace: {{ include "grafana-backup-tool.namespace" . }}
+  labels:
+    {{- toYaml $labels | nindent 4 }}
+  {{- with $annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  backoffLimit: {{ .Values.restore.backoffLimit }}
+  {{- with .Values.restore.activeDeadlineSeconds }}
+  activeDeadlineSeconds: {{ . }}
+  {{- end }}
+  {{- with .Values.restore.ttlSecondsAfterFinished }}
+  ttlSecondsAfterFinished: {{ . }}
+  {{- end }}
+  template:
+    {{- include "grafana-backup-tool.podTemplate" (dict
+      "root" .
+      "args" $args
+      "podLabels" .Values.restore.podLabels
+      "podAnnotations" .Values.restore.podAnnotations
+    ) | nindent 4 }}
+{{- end }}

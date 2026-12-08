@@ -278,9 +278,25 @@ docker run --network=host --rm --name grafana-backup-tool \
 
 ## 🌌 Kubernetes
 
-- **Helm Chart**: Available in the `/charts` directory.
-- **CronJob**: See [values.yaml](charts/grafana-backup-tool/values.yaml) for scheduled backups.
-  The chart passes `GRAFANA_URL`, `GRAFANA_ADMIN_ACCOUNT` and `AWS_*` through a ConfigMap, and tokens/passwords through a Secret.
+- **Helm Chart**: [`charts/grafana-backup-tool`](charts/grafana-backup-tool) — see the
+  [chart README](charts/grafana-backup-tool/README.md) for all values and examples.
+- **CronJob**: the chart schedules `grafana-backup save` and passes `GRAFANA_URL`,
+  `GRAFANA_ADMIN_ACCOUNT` and `AWS_*` through a ConfigMap, and tokens/passwords through a Secret.
+- **Multi-environment**: every resource is named after the Helm release
+  (`<release>-grafana-backup-tool`) and lives in the release namespace, so dev/prod releases do
+  not overwrite each other.
+
+```bash
+helm install grafana-backup ./charts/grafana-backup-tool \
+  --namespace grafana-backup --create-namespace \
+  --set grafana.url=https://grafana.example.com \
+  --set grafana.token=glsa_xxx \
+  --set backup.s3.bucket=grafana-backups
+```
+
+The chart also supports an optional one-off restore Job (`restore.enabled=true`), local PVC
+persistence when S3 is not used, existing Secrets / ArgoCD Vault Plugin, and the usual pod
+scheduling/security controls.
 
 ---
 
